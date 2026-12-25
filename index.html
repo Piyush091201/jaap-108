@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en" data-mantra="chandra">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jaap 108</title>
+<meta name="description" content="Count 108 repetitions of the Chandra and Shani mantras.">
+<meta name="theme-color" content="#2a4063">
+<meta name="apple-mobile-web-app-title" content="Jaap 108">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  /* Bead colours follow each graha's gemstone: pearl for Chandra, blue sapphire for Shani. */
+  :root {
+    --bg: #2a4063;
+    --raised: #38517a;
+    --text: #f6f3ea;
+    --muted: #c0cde0;
+    --bead: #fbf6e9;
+    --bead-empty: #4d6690;
+    --on-bead: #1d2d47;
+  }
+  [data-mantra="shani"] {
+    --bg: #0e1017;
+    --raised: #1f2330;
+    --text: #e9ecf5;
+    --muted: #a0a8bd;
+    --bead: #5b8cff;
+    --bead-empty: #2c3245;
+    --on-bead: #080b14;
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, "Noto Sans Devanagari", sans-serif;
+    overscroll-behavior: none;
+    transition: background-color .4s;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  button:focus-visible { outline: 3px solid var(--bead); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  .tabs { display: flex; gap: 8px; width: 100%; max-width: 480px; margin: 0 auto; }
+  .tabs button {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    min-height: 48px;
+    gap: 6px;
+    padding: 12px clamp(10px, 4vw, 16px);
+    border-radius: 12px;
+    color: var(--muted);
+  }
+  .tabs button[aria-pressed="true"] { background: var(--raised); color: var(--text); font-weight: 600; }
+  .tabs span:last-child { font-variant-numeric: tabular-nums; font-weight: 400; }
+
+  #tap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(12px, 3dvh, 32px);
+    border-radius: 16px;
+    touch-action: none;
+  }
+  .mantra { display: block; text-align: center; text-wrap: balance; }
+  .deva { display: block; font-size: clamp(1.45rem, 6.6vw, 2rem); line-height: 1.5; font-weight: 500; }
+  .latin { display: block; margin-top: 4px; color: var(--muted); font-size: 1rem; line-height: 1.4; }
+
+  .mala { position: relative; display: block; width: min(88vw, 44dvh, 100dvh - 365px, 440px); aspect-ratio: 1; }
+  .mala svg { display: block; width: 100%; height: 100%; }
+  .bead { fill: var(--bead-empty); transition: fill .15s; }
+  .bead.on { fill: var(--bead); }
+  .guru { fill: none; stroke: var(--bead); stroke-width: 2.5; }
+  .done .guru { fill: var(--bead); }
+  .readout {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  #count {
+    font-size: min(29vw, 14dvh, 144px);
+    line-height: 1;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+  }
+  #status { margin-top: 8px; max-width: 78%; text-align: center; text-wrap: balance; color: var(--muted); }
+
+  footer { width: 100%; max-width: 480px; margin: 0 auto; }
+  #today { text-align: center; color: var(--muted); margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; }
+  .row button {
+    flex: 1;
+    min-height: 52px;
+    padding: 8px;
+    border-radius: 12px;
+    background: var(--raised);
+    font-size: .95rem;
+  }
+  .row .primary { background: var(--bead); color: var(--on-bead); font-weight: 600; }
+
+  #voice { margin-bottom: 8px; }
+  #voice .live { background: var(--bead); color: var(--on-bead); font-weight: 600; }
+  .hearing .guru { fill: var(--bead); }
+
+  dialog {
+    margin: auto;
+    width: min(88vw, 340px);
+    padding: 24px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  dialog::backdrop { background: rgb(0 0 0 / .6); }
+  dialog p { margin-bottom: 20px; font-size: 1.1rem; line-height: 1.4; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* Phone held sideways */
+  @media (orientation: landscape) and (max-height: 500px) {
+    #tap { flex-direction: row; gap: 32px; }
+    .mantra { max-width: 40vw; }
+    .mala { width: min(40vw, 100dvh - 215px); }
+    footer { display: grid; grid-template-columns: 1fr 1.6fr; gap: 0 8px; max-width: 700px; }
+    #today { grid-column: 1 / -1; }
+    #voice { margin: 0; }
+    #status { margin-top: 2px; font-size: .75rem; }
+    #today { margin-bottom: 6px; }
+    .row button, .tabs button { min-height: 44px; padding-block: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+  <nav class="tabs" aria-label="Choose mantra">
+    <button type="button" data-select="chandra"><span>Chandra</span><span></span></button>
+    <button type="button" data-select="shani"><span>Shani</span><span></span></button>
+  </nav>
+
+  <button type="button" id="tap" aria-label="Count one mantra">
+    <span class="mantra">
+      <span class="deva" lang="sa" id="deva"></span>
+      <span class="latin" id="latin"></span>
+    </span>
+    <span class="mala" id="mala">
+      <svg viewBox="0 0 400 400" aria-hidden="true" id="beads"></svg>
+      <span class="readout"><span id="count">0</span><span id="status"></span></span>
+    </span>
+  </button>
+
+  <footer>
+    <p id="today"></p>
+    <div class="row" id="voice">
+      <button type="button" id="listen"></button>
+      <button type="button" id="reteach">Teach again</button>
+    </div>
+    <div class="row" id="controls">
+      <button type="button" id="undo">Undo</button>
+      <button type="button" id="reset">Reset</button>
+      <button type="button" id="test">Test bell</button>
+      <button type="button" id="tick"></button>
+    </div>
+    <div class="row" id="finished" hidden>
+      <button type="button" id="again">Another 108</button>
+      <button type="button" id="other" class="primary"></button>
+    </div>
+  </footer>
+
+  <dialog id="confirm" aria-labelledby="confirm-text">
+    <p id="confirm-text"></p>
+    <form method="dialog" class="row">
+      <button value="cancel" class="primary">Keep count</button>
+      <button value="reset">Reset to 0</button>
+    </form>
+  </dialog>
+  <dialog id="teach" aria-labelledby="teach-text">
+    <p id="teach-text"></p>
+    <p>Your voice stays on this phone. Nothing is uploaded.</p>
+    <form method="dialog" class="row">
+      <button value="cancel">Not now</button>
+      <button value="start" class="primary">Start teaching</button>
+    </form>
+  </dialog>
+  <div class="sr" role="status" id="announce"></div>
+
+<script src="listen.js"></script>
+<script>
+const TARGET = 108;
+const MIN_GAP_MS = 400; // ignores accidental double taps; a mantra takes far longer
+const STORE_KEY = 'jaap108';
+const MANTRAS = {
+  chandra: {
+    name: 'Chandra', theme: '#2a4063',
+    deva: 'ॐ श्रां श्रीं श्रौं सः चन्द्राय नमः',
+    latin: 'Om shraam shreem shraum sah Chandraya Namah',
+    tune: [523.25, 659.25, 783.99, 1046.5],
+  },
+  shani: {
+    name: 'Shani', theme: '#0e1017',
+    deva: 'ॐ प्रां प्रीं प्रौं सः शनये नमः',
+    latin: 'Om praam preem praum sah Shanaye Namah',
+    tune: [392, 466.16, 587.33, 783.99],
+  },
+};
+const $ = id => document.getElementById(id);
+
+/* ---------- Saved state ---------- */
+const dayKey = () => new Date().toLocaleDateString('en-CA');
+const state = {
+  active: 'chandra', tick: true, day: dayKey(),
+  count: { chandra: 0, shani: 0 }, malas: { chandra: 0, shani: 0 },
+};
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+  if (MANTRAS[saved.active]) state.active = saved.active;
+  if (typeof saved.tick === 'boolean') state.tick = saved.tick;
+  for (const id in MANTRAS) {
+    state.count[id] = Math.min(TARGET, Math.max(0, saved.count?.[id] | 0));
+    if (saved.day === state.day) state.malas[id] = Math.max(0, saved.malas?.[id] | 0);
+  }
+} catch { /* storage unavailable or damaged: start fresh */ }
+
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
+}
+function rollDay() {
+  if (state.day === dayKey()) return;
+  state.day = dayKey();
+  state.malas = { chandra: 0, shani: 0 };
+}
+
+/* ---------- Sound (generated, so there are no audio files to load) ---------- */
+let audio, tuneBus;
+function audioRoute(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {}
+}
+function withAudio(play) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!audio) {
+    // Lets the bell sound on iPhones even with the silent switch on (iOS 16.4+).
+    audioRoute('playback');
+    audio = new Ctx();
+  }
+  if (audio.state === 'running') play();
+  else audio.resume().then(play, () => {});
+}
+function strike(freq, at, volume, length, out) {
+  // Slightly inharmonic partials give a metal bell rather than a beep.
+  for (const [ratio, level] of [[1, 1], [2.01, .5], [2.98, .28], [4.17, .14]]) {
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    const end = at + length / Math.sqrt(ratio);
+    osc.frequency.value = freq * ratio;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(volume * level, at + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    osc.connect(gain).connect(out);
+    osc.start(at);
+    osc.stop(end);
+  }
+}
+function stopTune() {
+  if (!tuneBus) return;
+  tuneBus.gain.setTargetAtTime(0, audio.currentTime, 0.08);
+  tuneBus = null;
+}
+function playTune(id) {
+  withAudio(() => {
+    stopTune();
+    tuneBus = audio.createGain();
+    tuneBus.connect(audio.destination);
+    const start = audio.currentTime + 0.03, notes = MANTRAS[id].tune;
+    for (let round = 0; round < 3; round++) {
+      notes.forEach((f, i) => strike(f, start + round * 2.4 + i * 0.38, 0.24, 2.6, tuneBus));
+    }
+  });
+}
+function playTick() {
+  withAudio(() => strike(620, audio.currentTime, 0.07, 0.12, audio.destination));
+}
+const buzz = pattern => { try { navigator.vibrate?.(pattern); } catch {} };
+
+/* ---------- Keep the screen on while chanting ---------- */
+let wakeLock = null, chanting = false;
+async function keepAwake() {
+  if (!chanting || wakeLock || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch { wakeLock = null; }
+}
+
+/* ---------- Drawing ---------- */
+const beads = [];
+(function drawMala() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const add = (cls, step, r) => {
+    const a = (step / (TARGET + 2)) * 2 * Math.PI - Math.PI / 2;
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('class', cls);
+    c.setAttribute('cx', 200 + 184 * Math.cos(a));
+    c.setAttribute('cy', 200 + 184 * Math.sin(a));
+    c.setAttribute('r', r);
+    $('beads').append(c);
+    return c;
+  };
+  add('guru', 0, 9);
+  // One bead-width is left free on each side of the guru bead.
+  for (let i = 1; i <= TARGET; i++) beads.push(add('bead', i + 0.5, 4.3));
+})();
+
+let mic = null;    // open microphone session, or null
+let notice = '';   // short message shown under the count
+const otherId = () => (state.active === 'chandra' ? 'shani' : 'chandra');
+
+function render() {
+  const id = state.active, m = MANTRAS[id], n = state.count[id], done = n >= TARGET;
+  document.documentElement.dataset.mantra = id;
+  document.querySelector('meta[name="theme-color"]').content = m.theme;
+  $('deva').textContent = m.deva;
+  $('latin').textContent = m.latin;
+  $('count').textContent = n;
+  $('status').textContent = done ? 'Complete' : mic?.mode === 'teach' ? `Teaching: ${mic.marks.length} of ${LESSONS}, tap after each`
+    : mic?.mode === 'count' ? `Listening, ${TARGET - n} left`
+    : notice || (n === 0 ? 'Tap after each mantra' : `${TARGET - n} left`);
+  $('mala').classList.toggle('done', done);
+  beads.forEach((b, i) => b.classList.toggle('on', i < n));
+  for (const btn of document.querySelectorAll('[data-select]')) {
+    btn.setAttribute('aria-pressed', btn.dataset.select === id);
+    btn.lastElementChild.textContent = `${state.count[btn.dataset.select]}/${TARGET}`;
+  }
+  $('today').textContent = `Today: Chandra ${state.malas.chandra} × 108, Shani ${state.malas.shani} × 108`;
+  $('undo').disabled = $('reset').disabled = n === 0;
+  $('undo').style.opacity = $('reset').style.opacity = n === 0 ? .45 : 1;
+  $('tick').textContent = state.tick ? 'Tap sound on' : 'Tap sound off';
+  $('controls').hidden = done;
+  $('finished').hidden = !done;
+  $('voice').hidden = done;
+  $('listen').textContent = mic ? (mic.mode === 'teach' ? 'Stop teaching' : 'Stop listening') : 'Count by listening';
+  $('listen').classList.toggle('live', !!mic);
+  $('reteach').hidden = !!mic || !loadVoice(id);
+  $('test').disabled = $('tick').disabled = !!mic;
+  $('test').style.opacity = $('tick').style.opacity = mic ? .45 : 1;
+  $('other').textContent = `Go to ${MANTRAS[otherId()].name}`;
+}
+function commit() { save(); render(); }
+
+/* ---------- Counting ---------- */
+let lastCount = -Infinity;
+function countOne(heard = false) {
+  const id = state.active, now = performance.now();
+  // A chant that was just tapped must not be counted again when it is also heard.
+  if (state.count[id] >= TARGET || now - lastCount < (heard ? 1200 : MIN_GAP_MS)) return;
+  lastCount = now;
+  notice = '';
+  rollDay();
+  state.count[id]++;
+  if (!heard && mic?.mode === 'teach') markLesson();
+  if (state.count[id] === TARGET) {
+    if (mic?.mode === 'teach') notice = 'Not learned yet, teach again next round';
+    stopMic(); // before the bell, so the phone uses its normal speaker
+    state.malas[id]++;
+    playTune(id);
+    buzz([400, 150, 400, 150, 800]);
+    $('announce').textContent = `${MANTRAS[id].name} mantra: 108 complete`;
+  } else {
+    // Stay silent while the microphone is on, or the app would hear itself.
+    if (state.tick && !mic) playTick(); else withAudio(() => {}); // keeps audio unlocked for the bell
+    if (!mic) buzz(25);
+  }
+  chanting = true;
+  keepAwake();
+  commit();
+}
+// pointerup still counts if the thumb slides a little; click covers keyboard and screen readers.
+$('tap').addEventListener('pointerup', e => { if (e.isPrimary && e.button === 0) countOne(); });
+$('tap').addEventListener('click', e => { if (e.detail === 0) countOne(); });
+$('tap').addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- Counting by listening (see listen.js) ---------- */
+const LESSONS = 5;
+const voiceKey = id => `${STORE_KEY}-voice-${id}`;
+const voices = {};
+function loadVoice(id) {
+  if (!(id in voices)) {
+    try { voices[id] = JSON.parse(localStorage.getItem(voiceKey(id))); } catch { voices[id] = null; }
+  }
+  return voices[id];
+}
+
+// Runs on the audio thread and hands the microphone samples to the page.
+const TAP_WORKLET = `registerProcessor('mic-tap', class extends AudioWorkletProcessor {
+  constructor() { super(); this.block = new Float32Array(2048); this.used = 0; }
+  process([[samples]]) {
+    if (samples) {
+      this.block.set(samples, this.used);
+      this.used += samples.length;
+      if (this.used === 2048) { this.port.postMessage(this.block.slice()); this.used = 0; }
+    }
+    return true;
+  }
+});`;
+let workletReady = false;
+
+function stopMic() {
+  if (!mic) return;
+  mic.stream.getTracks().forEach(t => { t.onended = null; t.stop(); });
+  mic.source.disconnect();
+  mic.node.disconnect();
+  mic.node.port.onmessage = null;
+  mic = null;
+  $('mala').classList.remove('hearing');
+  audioRoute('playback');
+}
+
+function failListening(text) {
+  stopMic();
+  notice = text;
+  $('announce').textContent = text;
+  render();
+}
+
+let opening = false;
+async function startMic(mode) {
+  if (mic || opening) return;
+  opening = true;
+  const id = state.active;
+  let stream;
+  try {
+    stopTune();
+    if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
+      return failListening('Listening is not supported here');
+    }
+    withAudio(() => {});
+    audioRoute('play-and-record');
+    // Phone-call processing distorts chanting, so ask for the plain signal.
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+    });
+    if (audio.state !== 'running') await audio.resume();
+    if (!workletReady) {
+      const url = URL.createObjectURL(new Blob([TAP_WORKLET], { type: 'text/javascript' }));
+      await audio.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      workletReady = true;
+    }
+    if (state.active !== id) { // switched mantra while the permission prompt was open
+      stream.getTracks().forEach(t => t.stop());
+      audioRoute('playback');
+      return;
+    }
+    const source = audio.createMediaStreamSource(stream);
+    const node = new AudioWorkletNode(audio, 'mic-tap', { channelCount: 1, channelCountMode: 'explicit' });
+    source.connect(node);
+    node.connect(audio.destination); // outputs silence; some browsers only run connected nodes
+    mic = { mode, stream, source, node, frames: [], marks: [] };
+    if (mode === 'count') useVoice(loadVoice(id));
+    let voiced = 0;
+    const front = new Listen.FrontEnd(audio.sampleRate, frame => {
+      if (!mic) return;
+      voiced = frame ? 8 : Math.max(0, voiced - 1);
+      $('mala').classList.toggle('hearing', voiced > 0);
+      if (mic.mode === 'teach') {
+        mic.frames.push(frame);
+        if (mic.frames.length > 50 * 300) failListening('Teaching timed out, please try again');
+      } else mic.counter.push(frame);
+    });
+    node.port.onmessage = e => front.push(e.data);
+    stream.getAudioTracks()[0].onended = () => failListening('Microphone stopped');
+    notice = '';
+    chanting = true;
+    keepAwake();
+    render();
+  } catch (error) {
+    stream?.getTracks().forEach(t => t.stop());
+    audioRoute('playback');
+    failListening(error.name === 'NotAllowedError' ? 'Microphone not allowed' : 'Microphone could not start');
+  } finally {
+    opening = false;
+  }
+}
+function useVoice(voice) {
+  mic.mode = 'count';
+  mic.frames = [];
+  mic.counter = new Listen.Counter(voice, () => countOne(true));
+}
+function markLesson() {
+  mic.marks.push(mic.frames.length);
+  if (mic.marks.length < LESSONS) return;
+  const id = state.active, lesson = mic;
+  // Hear a moment past the last tap, then learn.
+  setTimeout(() => {
+    if (mic !== lesson) return;
+    const voice = Listen.learnVoice(lesson.frames, lesson.marks);
+    if (!voice) return failListening('Could not learn it, try a quieter place');
+    voices[id] = voice;
+    try { localStorage.setItem(voiceKey(id), JSON.stringify(voice)); } catch {}
+    useVoice(voice);
+    $('announce').textContent = 'Learned. Now listening.';
+    render();
+  }, 500);
+}
+function askToTeach() {
+  const left = TARGET - state.count[state.active];
+  $('teach-text').textContent = left <= LESSONS
+    ? `Teaching takes ${LESSONS} chants and only ${left} are left. Finish this round first, then teach at the start of the next one.`
+    : `Teach the app your voice: chant the ${MANTRAS[state.active].name} mantra ${LESSONS} times. Pause briefly after each one and tap the circle. These ${LESSONS} count towards your 108.`;
+  $('teach').querySelector('[value=start]').hidden = left <= LESSONS;
+  $('teach').returnValue = '';
+  $('teach').showModal();
+}
+$('listen').addEventListener('click', () => {
+  if (mic) { stopMic(); render(); }
+  else if (loadVoice(state.active)) startMic('count');
+  else askToTeach();
+});
+$('reteach').addEventListener('click', askToTeach);
+$('teach').querySelector('[value=start]').addEventListener('click', () => startMic('teach'));
+
+function select(id) {
+  stopTune();
+  if (id !== state.active) { stopMic(); notice = ''; }
+  state.active = id;
+  commit();
+}
+for (const btn of document.querySelectorAll('[data-select]')) {
+  btn.addEventListener('click', () => select(btn.dataset.select));
+}
+function restart() {
+  stopTune();
+  notice = '';
+  state.count[state.active] = 0;
+  $('announce').textContent = '';
+  commit();
+}
+$('undo').addEventListener('click', () => {
+  state.count[state.active] = Math.max(0, state.count[state.active] - 1);
+  commit();
+});
+$('reset').addEventListener('click', () => {
+  $('confirm-text').textContent =
+    `Reset ${MANTRAS[state.active].name} from ${state.count[state.active]} to 0?`;
+  $('confirm').returnValue = '';
+  $('confirm').showModal();
+});
+$('confirm').addEventListener('close', () => { if ($('confirm').returnValue === 'reset') restart(); });
+$('test').addEventListener('click', () => playTune(state.active));
+$('tick').addEventListener('click', () => {
+  state.tick = !state.tick;
+  if (state.tick) playTick();
+  commit();
+});
+$('again').addEventListener('click', restart);
+$('other').addEventListener('click', () => select(otherId()));
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  rollDay();
+  if (mic && audio.state !== 'running') audio.resume().catch(() => {});
+  render();
+  keepAwake();
+});
+
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
