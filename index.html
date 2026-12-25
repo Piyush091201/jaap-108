@@ -223,7 +223,7 @@ const MANTRAS = {
     name: 'Shani', theme: '#0e1017',
     deva: 'ॐ प्रां प्रीं प्रौं सः शनये नमः',
     latin: 'Om praam preem praum sah Shanaye Namah',
-    tune: [392, 466.16, 587.33, 783.99],
+    tune: [587.33, 698.46, 880, 1174.66], // phone speakers are weak below about 500 Hz
   },
 };
 const $ = id => document.getElementById(id);
@@ -258,16 +258,46 @@ let audio, tuneBus;
 function audioRoute(type) {
   try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {}
 }
-function withAudio(play) {
+let output;
+function openAudio() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  if (!audio) {
+  if (!Ctx) return false;
+  if (!audio || audio.state === 'closed') {
     // Lets the bell sound on iPhones even with the silent switch on (iOS 16.4+).
-    audioRoute('playback');
+    if (!mic) audioRoute('playback');
     audio = new Ctx();
+    workletReady = false;
+    // The limiter allows loud notes to overlap without crackling.
+    output = audio.createDynamicsCompressor();
+    output.threshold.value = -8;
+    output.ratio.value = 12;
+    output.connect(audio.destination);
   }
-  if (audio.state === 'running') play();
-  else audio.resume().then(play, () => {});
+  return true;
+}
+function withAudio(play) {
+  if (!openAudio()) return;
+  if (audio.state === 'running') return play();
+  // Phones suspend audio after calls, screen lock or app switches. If it will not
+  // wake up, start again with a new audio engine (not while the microphone uses it).
+  const stuck = audio;
+  let settled = false;
+  const go = () => { if (!settled) { settled = true; play(); } };
+  stuck.resume().then(go, () => {});
+  setTimeout(() => {
+    if (settled || mic || opening || audio !== stuck) return;
+    settled = true;
+    stuck.close().catch(() => {});
+    tuneBus = null;
+    openAudio();
+    audio.resume().then(play, () => {});
+  }, 500);
+}
+// Any touch, including switching tabs, gets the sound ready before it is needed.
+for (const type of ['touchend', 'click']) {
+  document.addEventListener(type, () => {
+    if (openAudio() && audio.state !== 'running') audio.resume().catch(() => {});
+  }, { capture: true, passive: true });
 }
 function strike(freq, at, volume, length, out) {
   // Slightly inharmonic partials give a metal bell rather than a beep.
@@ -288,19 +318,19 @@ function stopTune() {
   tuneBus.gain.setTargetAtTime(0, audio.currentTime, 0.08);
   tuneBus = null;
 }
-function playTune(id) {
+function playTune(id, delay = 0) {
   withAudio(() => {
     stopTune();
     tuneBus = audio.createGain();
-    tuneBus.connect(audio.destination);
-    const start = audio.currentTime + 0.03, notes = MANTRAS[id].tune;
+    tuneBus.connect(output);
+    const start = audio.currentTime + 0.03 + delay, notes = MANTRAS[id].tune;
     for (let round = 0; round < 3; round++) {
-      notes.forEach((f, i) => strike(f, start + round * 2.4 + i * 0.38, 0.24, 2.6, tuneBus));
+      notes.forEach((f, i) => strike(f, start + round * 2.4 + i * 0.38, 0.5, 2.6, tuneBus));
     }
   });
 }
 function playTick() {
-  withAudio(() => strike(620, audio.currentTime, 0.07, 0.12, audio.destination));
+  withAudio(() => strike(1050, audio.currentTime + 0.03, 0.4, 0.16, output));
 }
 const buzz = pattern => { try { navigator.vibrate?.(pattern); } catch {} };
 
@@ -356,41 +386,46 @@ function render() {
   $('today').textContent = `Today: Chandra ${state.malas.chandra} × 108, Shani ${state.malas.shani} × 108`;
   $('undo').disabled = $('reset').disabled = n === 0;
   $('undo').style.opacity = $('reset').style.opacity = n === 0 ? .45 : 1;
-  $('tick').textContent = state.tick ? 'Tap sound on' : 'Tap sound off';
+  $('tick').textContent = state.tick ? 'Tap sound: on' : 'Tap sound: off';
   $('controls').hidden = done;
   $('finished').hidden = !done;
   $('voice').hidden = done;
   $('listen').textContent = mic ? (mic.mode === 'teach' ? 'Stop teaching' : 'Stop listening') : 'Count by listening';
   $('listen').classList.toggle('live', !!mic);
   $('reteach').hidden = !!mic || !loadVoice(id);
-  $('test').disabled = $('tick').disabled = !!mic;
-  $('test').style.opacity = $('tick').style.opacity = mic ? .45 : 1;
+  $('test').disabled = !!mic;
+  $('test').style.opacity = mic ? .45 : 1;
   $('other').textContent = `Go to ${MANTRAS[otherId()].name}`;
 }
 function commit() { save(); render(); }
 
 /* ---------- Counting ---------- */
-let lastCount = -Infinity;
+let lastCount = -Infinity, lastHeard = false;
 function countOne(heard = false) {
   const id = state.active, now = performance.now();
-  // A chant that was just tapped must not be counted again when it is also heard.
-  if (state.count[id] >= TARGET || now - lastCount < (heard ? 1200 : MIN_GAP_MS)) return;
+  // The same chant may be both heard and tapped, in either order: count it once.
+  if (state.count[id] >= TARGET || now - lastCount < (heard !== lastHeard ? 1200 : MIN_GAP_MS)) return;
   lastCount = now;
+  lastHeard = heard;
   notice = '';
   rollDay();
   state.count[id]++;
   if (!heard && mic?.mode === 'teach') markLesson();
   if (state.count[id] === TARGET) {
     if (mic?.mode === 'teach') notice = 'Not learned yet, teach again next round';
-    stopMic(); // before the bell, so the phone uses its normal speaker
+    // Phones need a moment to switch from microphone back to the loudspeaker.
+    const delay = mic ? 0.7 : 0;
+    stopMic();
     state.malas[id]++;
-    playTune(id);
+    playTune(id, delay);
     buzz([400, 150, 400, 150, 800]);
     $('announce').textContent = `${MANTRAS[id].name} mantra: 108 complete`;
   } else {
-    // Stay silent while the microphone is on, or the app would hear itself.
-    if (state.tick && !mic) playTick(); else withAudio(() => {}); // keeps audio unlocked for the bell
-    if (!mic) buzz(25);
+    // Heard chants stay silent so the next one is not disturbed. After a tap, the
+    // microphone is ignored briefly so the app does not hear its own sound.
+    if (mic) mic.deafUntil = heard ? 0 : performance.now() + 450;
+    if (state.tick && !(mic && heard)) playTick(); else withAudio(() => {}); // keeps audio unlocked for the bell
+    if (!(mic && heard)) buzz(25);
   }
   chanting = true;
   keepAwake();
@@ -477,11 +512,12 @@ async function startMic(mode) {
     const node = new AudioWorkletNode(audio, 'mic-tap', { channelCount: 1, channelCountMode: 'explicit' });
     source.connect(node);
     node.connect(audio.destination); // outputs silence; some browsers only run connected nodes
-    mic = { mode, stream, source, node, frames: [], marks: [] };
+    mic = { mode, stream, source, node, frames: [], marks: [], deafUntil: 0 };
     if (mode === 'count') useVoice(loadVoice(id));
     let voiced = 0;
     const front = new Listen.FrontEnd(audio.sampleRate, frame => {
       if (!mic) return;
+      if (performance.now() < mic.deafUntil) frame = null;
       voiced = frame ? 8 : Math.max(0, voiced - 1);
       $('mala').classList.toggle('hearing', voiced > 0);
       if (mic.mode === 'teach') {
